@@ -5,6 +5,8 @@
 <title>Minuteur distance & vitesse</title>
 <script src="https://cdn.jsdelivr.net/gh/davidshimjs/qrcodejs/qrcode.min.js"></script>
 <script src="./qr-overlay.js"></script>
+<script src="carnet-bridge.js"></script>
+<script src="carnet-kit.js"></script>
 </head>
 <body style="margin:0;background:#0f172a;color:#e5e7eb;font:16px/1.45 system-ui">
 <style>
@@ -188,6 +190,7 @@
       // Affiche les chips fraction dans la midbar, à droite
       document.querySelector('.mid-right').style.display='flex';
       $('#b-qr').disabled=false;
+      sendToCarnet();
     }
     draw(); if(run) raf=requestAnimationFrame(tick);
   }
@@ -196,14 +199,14 @@
     const iv=setInterval(()=>{ n--; if(n>0){ d.textContent=n; beep(600,0.18,0.3); } else { clearInterval(iv); ov.remove(); counting=false; patternStart(); cb && cb(); } }, 1000);
   }
 
-  $('#b-start').onclick=()=>{ if(run||counting) return; if(!startedOnce){ doCountdown(()=>{ startedOnce=true; run=true; t0=Date.now()-(dur-remain)*1000;
+  $('#b-start').onclick=()=>{ if(run||counting) return; if(CarnetKit.on && !CarnetKit.who('Élève')){ alert('Touche d’abord la case Prénom pour choisir l’élève ou le groupe.'); return; } if(!startedOnce){ doCountdown(()=>{ startedOnce=true; run=true; t0=Date.now()-(dur-remain)*1000;
       $('#b-start').disabled=true; $('#b-pause').disabled=false; $('#b-reset').disabled=true; $('#b-lap').disabled=false; document.querySelector('.mid-right').style.display='none'; $('#b-qr').disabled=true; fraction=0; dist=laps*lapm; draw(); tick();
     }); } else {
       run=true; t0=Date.now()-(dur-remain)*1000; $('#b-start').disabled=true; $('#b-pause').disabled=false; $('#b-reset').disabled=true; $('#b-lap').disabled=false; document.querySelector('.mid-right').style.display='none'; $('#b-qr').disabled=true; draw(); tick();
     }
   };
   $('#b-pause').onclick=()=>{ run=false; $('#b-start').disabled=false; $('#b-pause').disabled=true; $('#b-reset').disabled=false; };
-  $('#b-reset').onclick=()=>{ run=false; remain=dur; laps=0; dist=0; fraction=0; startedOnce=false; draw(); $('#b-start').disabled=false; $('#b-pause').disabled=true; $('#b-reset').disabled=true; $('#b-lap').disabled=true; document.querySelector('.mid-right').style.display='none'; $('#b-qr').disabled=true; };
+  $('#b-reset').onclick=()=>{ CarnetKit.run(); run=false; remain=dur; laps=0; dist=0; fraction=0; startedOnce=false; draw(); $('#b-start').disabled=false; $('#b-pause').disabled=true; $('#b-reset').disabled=true; $('#b-lap').disabled=true; document.querySelector('.mid-right').style.display='none'; $('#b-qr').disabled=true; };
   $('#b-lap').onclick=()=>{ if(!run) return; laps+=1; dist = laps*lapm; draw(); };
   function toggleFS(){ if(!document.fullscreenElement){ document.documentElement.requestFullscreen(); } else { document.exitFullscreen(); } }
   $('#b-full').onclick=toggleFS;
@@ -215,9 +218,17 @@
       fraction = f;
       dist = laps*lapm + fraction*lapm;
       draw();
+      sendToCarnet();
     });
   });
 
+  // Ouverte depuis le carnet EPS : le bilan part dans la fiche de l'élève (ou de chaque membre du groupe).
+  function sendToCarnet(){
+    if(remain>0) return;
+    const v=kmh(dist, dur);
+    CarnetKit.result('Élève', `${Math.round(dist)} m en ${fmt(dur)}`, {badges:[v.toFixed(2)+' km/h', `${laps+fraction} tours`, dur>=360 ? `VMA estimée ${v.toFixed(2)} km/h` : '']});
+  }
+  CarnetKit.slots([{input:'#prenom', nom:'#nom', classe:'#classe', sexe:'#sexe', label:'Élève', change:()=>{ if(!(run||counting)) $('#b-reset').onclick(); CarnetKit.run(); }}]);
   $('#b-qr').onclick=()=>{
     const nom=$('#nom').value.trim(), prenom=$('#prenom').value.trim(), classe=$('#classe').value.trim();
     let sexe=$('#sexe').value; sexe=(sexe==='M'||sexe==='F')?sexe:'F';
